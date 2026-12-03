@@ -1,0 +1,31 @@
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>My Bookings | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+      <a href="/docs">API docs</a>
+    </header>
+
+    <main>
+      <h1>My Bookings</h1>
+      <p id="booking-status" role="status" class="status">
+        Loading your bookings…
+      </p>
+
+      <ul id="bookings" class="event-list"></ul>
+
+      <p>
+        <a href="/">Back to all events</a>
+      </p>
+    </main>
+
+    <script type="module" src="/js/pages/bookings.js"></script>
+  </body>
+</html>

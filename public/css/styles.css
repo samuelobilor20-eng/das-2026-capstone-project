@@ -59,3 +59,47 @@ button:disabled { background: var(--line); border-color: var(--line); color: var
 #checkout { margin-top: 24px; border-color: var(--green); }
 #checkout:empty { display: none; }
 .countdown { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Authentication section */
+.auth-panel {
+  max-width: 960px;
+  margin: 24px auto 0;
+  padding: 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.auth-panel h2 {
+  margin-top: 0;
+}
+
+#auth-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
+.auth-form h3 {
+  margin-bottom: 0;
+}
+
+.auth-form input {
+  width: 100%;
+}
+
+#logout-button {
+  margin-top: 12px;
+}
+
+[hidden] {
+  display: none !important;
+}
