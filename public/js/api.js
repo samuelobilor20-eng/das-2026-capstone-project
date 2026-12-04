@@ -72,7 +72,12 @@ async function request(path, { method = 'GET', body, auth = false } = {}) {
 
 // Authentication
 
-export async function signup({ name, email, password, role = 'attendee' }) {
+export async function signup({
+  name,
+  email,
+  password,
+  role = 'attendee',
+}) {
   const data = await request('/api/auth/signup', {
     method: 'POST',
     body: { name, email, password, role },
@@ -82,10 +87,10 @@ export async function signup({ name, email, password, role = 'attendee' }) {
   return data;
 }
 
-export async function login({ email, password }) {
+export async function login({ email, password, role }) {
   const data = await request('/api/auth/login', {
     method: 'POST',
-    body: { email, password },
+    body: { email, password, role },
   });
 
   saveSession(data);

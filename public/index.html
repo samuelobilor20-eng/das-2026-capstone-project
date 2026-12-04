@@ -19,8 +19,11 @@
       <p id="auth-status" role="status">You are not logged in.</p>
 
       <div id="auth-forms">
+
+        <!-- Login form -->
         <form id="login-form" class="auth-form">
           <h3>Log in</h3>
+
           <label for="login-email">Email</label>
           <input id="login-email" name="email" type="email" required
             value="attendee@demo.test">
@@ -29,11 +32,20 @@
           <input id="login-password" name="password" type="password"
             required value="demo-password-1">
 
+          <label for="login-role">How do you want to use the platform?</label>
+          <select id="login-role" name="role" required>
+            <option value="attendee">Buy Ticket (Attendee)</option>
+            <option value="organizer">Run Event (Organizer)</option>
+            <option value="staff">Check People In (Staff)</option>
+          </select>
+
           <button class="primary" type="submit">Log in</button>
         </form>
 
+        <!-- Signup form -->
         <form id="signup-form" class="auth-form">
           <h3>Create an account</h3>
+
           <label for="signup-name">Full name</label>
           <input id="signup-name" name="name" required>
 
@@ -44,8 +56,16 @@
           <input id="signup-password" name="password" type="password"
             minlength="8" required>
 
+          <label for="signup-role">Choose how you want to use the platform</label>
+          <select id="signup-role" name="role" required>
+            <option value="attendee">Buy Ticket (Attendee)</option>
+            <option value="organizer">Run Event (Organizer)</option>
+            <option value="staff">Check People In (Staff)</option>
+          </select>
+
           <button class="primary" type="submit">Sign up</button>
         </form>
+
       </div>
 
       <button id="logout-button" type="button" hidden>Log out</button>
@@ -60,17 +80,20 @@
           <label for="q">Search events</label>
           <input id="q" name="q" type="search" placeholder="Title or venue">
         </div>
+
         <div class="field">
           <label for="city">City</label>
           <select id="city" name="city">
             <option value="">All cities</option>
           </select>
         </div>
+
         <div class="field">
           <label for="maxPrice">Maximum price (₦)</label>
           <input id="maxPrice" name="maxPrice" type="number" min="0"
             step="100" inputmode="numeric">
         </div>
+
         <div class="field">
           <label for="sort">Sort by</label>
           <select id="sort" name="sort">
@@ -79,6 +102,7 @@
             <option value="availability">Availability</option>
           </select>
         </div>
+
         <button type="submit" class="primary">Apply</button>
       </form>
 

@@ -26,6 +26,7 @@ function updateAccount() {
   }
 }
 
+// Login with the selected role.
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   showMessage('');
@@ -36,6 +37,7 @@ loginForm.addEventListener('submit', async (event) => {
     await api.login({
       email: formData.get('email'),
       password: formData.get('password'),
+      role: formData.get('role'),
     });
 
     loginForm.reset();
@@ -45,6 +47,7 @@ loginForm.addEventListener('submit', async (event) => {
   }
 });
 
+// Create an account with the selected starting role.
 signupForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   showMessage('');
@@ -56,6 +59,7 @@ signupForm.addEventListener('submit', async (event) => {
       name: formData.get('name'),
       email: formData.get('email'),
       password: formData.get('password'),
+      role: formData.get('role'),
     });
 
     signupForm.reset();
@@ -65,6 +69,7 @@ signupForm.addEventListener('submit', async (event) => {
   }
 });
 
+// Log out.
 logoutButton.addEventListener('click', () => {
   api.logout();
   showMessage('You have logged out.');
