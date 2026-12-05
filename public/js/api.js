@@ -60,7 +60,11 @@ async function request(path, { method = 'GET', body, auth = false } = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const message = data.error?.message || data.message || `Request failed (${response.status})`;
+    const message =
+      data.error?.message ||
+      data.message ||
+      `Request failed (${response.status})`;
+
     const error = new Error(message);
     error.status = response.status;
     error.code = data.error?.code || data.code;
@@ -114,13 +118,16 @@ export async function listEvents({
 
   if (q) params.set('q', q);
   if (city) params.set('city', city);
+
   if (maxPriceCents !== undefined) {
     params.set('maxPriceCents', String(maxPriceCents));
   }
+
   if (onlyAvailable) params.set('onlyAvailable', 'true');
   if (sort) params.set('sort', sort);
 
   const query = params.toString();
+
   return request(`/api/events${query ? `?${query}` : ''}`);
 }
 
@@ -130,6 +137,59 @@ export async function getEvent(id) {
 
 export async function getOrganizerDashboard() {
   return request('/api/organizer/dashboard', { auth: true });
+}
+
+// Create an event (organizer only)
+
+export async function createEvent({
+  title,
+  city,
+  venue,
+  startsAt,
+}) {
+  return request('/api/events', {
+    method: 'POST',
+    auth: true,
+    body: {
+      title,
+      city,
+      venue,
+      startsAt,
+    },
+  });
+}
+
+// Add a ticket tier to an event (organizer only)
+
+export async function addEventTier(eventId, {
+  name,
+  priceCents,
+  capacity,
+}) {
+  return request(
+    `/api/events/${encodeURIComponent(eventId)}/tiers`,
+    {
+      method: 'POST',
+      auth: true,
+      body: {
+        name,
+        priceCents,
+        capacity,
+      },
+    }
+  );
+}
+
+// Publish an event (organizer only)
+
+export async function publishEvent(eventId) {
+  return request(
+    `/api/events/${encodeURIComponent(eventId)}/publish`,
+    {
+      method: 'POST',
+      auth: true,
+    }
+  );
 }
 
 // Bookings

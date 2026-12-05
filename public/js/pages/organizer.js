@@ -9,9 +9,7 @@ function showError(message) {
   dashboard.append(
     el('h1', { text: 'Organizer Dashboard' }),
     el('p', { class: 'error', role: 'alert', text: message }),
-    el('p', {}, [
-      el('a', { href: '/', text: 'Back to events' }),
-    ]),
+    el('p', {}, [el('a', { href: '/', text: 'Back to events' })]),
   );
 }
 
@@ -30,10 +28,7 @@ function eventCard(event) {
         class: 'meta',
         text: `${tier.sold} sold · ${tier.capacity} total · ${tier.seatsLeft} remaining`,
       }),
-      el('p', {
-        class: 'price',
-        text: formatMoney(tier.priceCents),
-      }),
+      el('p', { class: 'price', text: formatMoney(tier.priceCents) }),
     ])
   );
 
@@ -43,14 +38,8 @@ function eventCard(event) {
       class: 'meta',
       text: `${event.city} · ${event.venue}`,
     }),
-    el('p', {
-      class: 'meta',
-      text: formatDate(event.startsAt),
-    }),
-    el('p', {
-      class: 'badge',
-      text: event.status.toUpperCase(),
-    }),
+    el('p', { class: 'meta', text: formatDate(event.startsAt) }),
+    el('p', { class: 'badge', text: event.status.toUpperCase() }),
     el('h3', { text: 'Ticket tiers' }),
     el('ul', { class: 'tier-list' }, tiers),
     el('p', {}, [
@@ -73,16 +62,184 @@ function bookingRow(booking) {
   ]);
 }
 
-async function loadDashboard() {
+function createEventModal() {
+  const dialog = el('dialog', { class: 'event-modal' });
+  const message = el('p', { class: 'error', role: 'alert' });
+
+  const form = el('form', { class: 'event-form' }, [
+    el('div', { class: 'modal-heading' }, [
+      el('h2', { text: 'Create a New Event' }),
+      el('button', {
+        type: 'button',
+        class: 'close-modal',
+        text: '×',
+        'aria-label': 'Close',
+        onclick: () => dialog.close(),
+      }),
+    ]),
+
+    el('label', { for: 'new-event-title', text: 'Event title' }),
+    el('input', {
+      id: 'new-event-title',
+      name: 'title',
+      required: true,
+      maxlength: '120',
+      placeholder: 'e.g. Lagos Tech Conference',
+    }),
+
+    el('label', { for: 'new-event-city', text: 'City' }),
+    el('input', {
+      id: 'new-event-city',
+      name: 'city',
+      required: true,
+      placeholder: 'e.g. Lagos',
+    }),
+
+    el('label', { for: 'new-event-venue', text: 'Venue' }),
+    el('input', {
+      id: 'new-event-venue',
+      name: 'venue',
+      placeholder: 'Event venue',
+    }),
+
+    el('label', { for: 'new-event-date', text: 'Event date and time' }),
+    el('input', {
+      id: 'new-event-date',
+      name: 'startsAt',
+      type: 'datetime-local',
+      required: true,
+    }),
+
+    el('h3', { text: 'Ticket information' }),
+
+    el('label', { for: 'new-tier-name', text: 'Ticket type' }),
+    el('input', {
+      id: 'new-tier-name',
+      name: 'tierName',
+      required: true,
+      value: 'General Admission',
+    }),
+
+    el('label', { for: 'new-tier-price', text: 'Ticket price (₦)' }),
+    el('input', {
+      id: 'new-tier-price',
+      name: 'price',
+      type: 'number',
+      min: '0',
+      step: '0.01',
+      required: true,
+      placeholder: '5000',
+    }),
+
+    el('label', { for: 'new-tier-capacity', text: 'Available tickets' }),
+    el('input', {
+      id: 'new-tier-capacity',
+      name: 'capacity',
+      type: 'number',
+      min: '1',
+      step: '1',
+      required: true,
+      placeholder: '100',
+    }),
+
+    el('label', { class: 'publish-choice' }, [
+      el('input', {
+        type: 'checkbox',
+        name: 'publish',
+        checked: true,
+      }),
+      ' Publish event immediately',
+    ]),
+
+    message,
+
+    el('div', { class: 'modal-actions' }, [
+      el('button', {
+        type: 'button',
+        text: 'Cancel',
+        onclick: () => dialog.close(),
+      }),
+      el('button', {
+        type: 'submit',
+        class: 'primary',
+        text: 'Create Event',
+      }),
+    ]),
+  ]);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    message.textContent = '';
+
+    const submitButton = form.querySelector('button[type="submit"]');
+    const data = new FormData(form);
+
+    const price = Number(data.get('price'));
+    const priceCents = Math.round(price * 100);
+    const capacity = Number(data.get('capacity'));
+    const startsAt = new Date(data.get('startsAt'));
+
+    if (!Number.isFinite(price) || price < 0 ||
+        Math.abs(price * 100 - priceCents) > 0.000001) {
+      message.textContent = 'Enter a valid ticket price with no more than 2 decimal places.';
+      return;
+    }
+
+    if (!Number.isSafeInteger(priceCents) ||
+        !Number.isInteger(capacity) || capacity < 1) {
+      message.textContent = 'Enter a valid ticket price and ticket quantity.';
+      return;
+    }
+
+    if (Number.isNaN(startsAt.getTime())) {
+      message.textContent = 'Please select a valid event date and time.';
+      return;
+    }
+
+    submitButton.disabled = true;
+    submitButton.textContent = 'Creating...';
+
+    try {
+      const created = await api.createEvent({
+        title: data.get('title').trim(),
+        city: data.get('city').trim(),
+        venue: data.get('venue').trim(),
+        startsAt: startsAt.toISOString(),
+      });
+
+      await api.addEventTier(created.id, {
+        name: data.get('tierName').trim(),
+        priceCents,
+        capacity,
+      });
+
+      if (data.get('publish') === 'on') {
+        await api.publishEvent(created.id);
+      }
+
+      dialog.close();
+      await loadDashboard('Event created successfully!');
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      submitButton.disabled = false;
+      submitButton.textContent = 'Create Event';
+    }
+  });
+
+  dialog.append(form);
+  document.body.append(dialog);
+
+  return dialog;
+}
+
+let eventDialog;
+
+async function loadDashboard(notice = '') {
   const user = api.currentUser();
 
-  if (!user) {
-    showError('Please log in with an organizer account first.');
-    return;
-  }
-
-  if (user.role !== 'organizer') {
-    showError('This dashboard is only available to organizer accounts. Log in using the Organizer role.');
+  if (!user || user.role !== 'organizer') {
+    showError('Please log in using the Organizer role.');
     return;
   }
 
@@ -92,12 +249,27 @@ async function loadDashboard() {
 
     clear(dashboard);
 
-    dashboard.append(
-      el('h1', { text: 'Organizer Dashboard' }),
-      el('p', {
-        class: 'meta',
-        text: `Welcome, ${user.name}`,
+    const heading = el('div', { class: 'dashboard-heading' }, [
+      el('div', {}, [
+        el('h1', { text: 'Organizer Dashboard' }),
+        el('p', { class: 'meta', text: `Welcome, ${user.name}` }),
+      ]),
+      el('button', {
+        class: 'primary',
+        text: '+ Create Event',
+        onclick: () => eventDialog.showModal(),
       }),
+    ]);
+
+    dashboard.append(heading);
+
+    if (notice) {
+      dashboard.append(
+        el('p', { class: 'success-message', role: 'status', text: notice }),
+      );
+    }
+
+    dashboard.append(
       el('h2', { text: 'Overview' }),
       el('div', { class: 'dashboard-grid' }, [
         summaryCard('Total events', summary.totalEvents),
@@ -112,10 +284,7 @@ async function loadDashboard() {
 
     if (events.length === 0) {
       dashboard.append(
-        el('p', {
-          class: 'status',
-          text: 'You have not created any events yet.',
-        }),
+        el('p', { class: 'status', text: 'You have not created any events yet.' }),
       );
     } else {
       dashboard.append(
@@ -123,16 +292,11 @@ async function loadDashboard() {
       );
     }
 
-    dashboard.append(
-      el('h2', { text: 'Recent Bookings' }),
-    );
+    dashboard.append(el('h2', { text: 'Recent Bookings' }));
 
     if (recentBookings.length === 0) {
       dashboard.append(
-        el('p', {
-          class: 'status',
-          text: 'No bookings yet.',
-        }),
+        el('p', { class: 'status', text: 'No bookings yet.' }),
       );
     } else {
       const table = el('table', { class: 'dashboard-table' }, [
@@ -156,4 +320,5 @@ async function loadDashboard() {
   }
 }
 
+eventDialog = createEventModal();
 loadDashboard();
