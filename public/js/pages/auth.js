@@ -26,7 +26,25 @@ function updateAccount() {
   }
 }
 
-// Login with the selected role.
+function redirectByRole() {
+  const user = api.currentUser();
+
+  if (!user) return;
+
+  if (user.role === 'organizer') {
+    window.location.replace('/organizer');
+    return;
+  }
+
+  if (user.role === 'staff') {
+    window.location.replace('/staff');
+    return;
+  }
+
+  window.location.replace('/');
+}
+
+// Login
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   showMessage('');
@@ -40,14 +58,13 @@ loginForm.addEventListener('submit', async (event) => {
       role: formData.get('role'),
     });
 
-    loginForm.reset();
-    updateAccount();
+    redirectByRole();
   } catch (error) {
     showMessage(error.message);
   }
 });
 
-// Create an account with the selected starting role.
+// Signup
 signupForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   showMessage('');
@@ -62,14 +79,13 @@ signupForm.addEventListener('submit', async (event) => {
       role: formData.get('role'),
     });
 
-    signupForm.reset();
-    updateAccount();
+    redirectByRole();
   } catch (error) {
     showMessage(error.message);
   }
 });
 
-// Log out.
+// Logout
 logoutButton.addEventListener('click', () => {
   api.logout();
   showMessage('You have logged out.');
