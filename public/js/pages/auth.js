@@ -36,11 +36,8 @@ function redirectByRole() {
     return;
   }
 
-  if (user.role === 'staff') {
-    window.location.replace('/staff');
-    return;
-  }
-
+  // Staff dashboard has not been created yet.
+  // Keep staff users on the main page instead of opening a missing route.
   window.location.replace('/');
 }
 
