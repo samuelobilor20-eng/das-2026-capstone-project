@@ -103,3 +103,51 @@ button:disabled { background: var(--line); border-color: var(--line); color: var
 [hidden] {
   display: none !important;
 }
+
+/* Organizer dashboard */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 16px 0 32px;
+}
+
+.dashboard-grid .card h2 {
+  margin: 8px 0 0;
+  font-size: 1.6rem;
+}
+
+#dashboard > h2 {
+  margin-top: 32px;
+}
+
+.dashboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  margin-top: 16px;
+}
+
+.dashboard-table th,
+.dashboard-table td {
+  padding: 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+.dashboard-table th {
+  background: var(--ink);
+  color: #fff;
+}
+
+.dashboard-table tr:nth-child(even) {
+  background: #eef2f2;
+}
+
+@media (max-width: 600px) {
+  .dashboard-table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+

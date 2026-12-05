@@ -128,6 +128,10 @@ export async function getEvent(id) {
   return request(`/api/events/${encodeURIComponent(id)}`);
 }
 
+export async function getOrganizerDashboard() {
+  return request('/api/organizer/dashboard', { auth: true });
+}
+
 // Bookings
 
 export async function createBooking({ tierId, quantity }) {

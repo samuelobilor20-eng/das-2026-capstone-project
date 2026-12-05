@@ -1,14 +1,9 @@
 
- // API routes. Each handler only translates HTTP into a service call and the
-// result back into HTTP. No business rules here.
-//
-// Build 10: role selection is supported when creating a session.
+ // API routes. Each handler translates HTTP into a service call.
 
 import { createGuards } from './guards.js';
 import { openApiDocument } from './openapi.js';
 
-// Query strings are always text. Turn the number and flag fields into real
-// types, and let the domain rules decide whether they are valid.
 function toNumber(value) {
   return value === undefined || value === '' ? undefined : Number(value);
 }
@@ -54,14 +49,13 @@ export function registerApiRoutes(router, {
 
   router.get('/api/auth/me', async ({ request }) => {
     const user = requireUser(request);
-
     return {
       status: 200,
       body: await authService.me(user.id, user.role),
     };
   });
 
-  // --- Events: organizers write, everyone reads ---
+  // --- Events ---
   router.post('/api/events', async ({ request, body }) => ({
     status: 201,
     body: await eventService.createEvent(
@@ -82,7 +76,6 @@ export function registerApiRoutes(router, {
     ),
   }));
 
-  // The organizer's own events, drafts included.
   router.get('/api/my/events', async ({ request }) => ({
     status: 200,
     body: {
@@ -91,6 +84,37 @@ export function registerApiRoutes(router, {
       ),
     },
   }));
+
+  // Organizer dashboard: only this organizer's events and bookings.
+  router.get('/api/organizer/dashboard', async ({ request }) => {
+    const organizerId = requireRole(request, 'organizer').id;
+
+    const [events, bookings] = await Promise.all([
+      eventService.listOwnEvents(organizerId),
+      bookingService.listForOrganizer(organizerId),
+    ]);
+
+    const paidBookings = bookings.filter((booking) => booking.status === 'paid');
+
+    return {
+      status: 200,
+      body: {
+        summary: {
+          totalEvents: events.length,
+          publishedEvents: events.filter((event) => event.status === 'published').length,
+          draftEvents: events.filter((event) => event.status === 'draft').length,
+          ticketsSold: paidBookings.reduce((total, booking) => total + booking.quantity, 0),
+          totalRevenueCents: paidBookings.reduce(
+            (total, booking) => total + booking.amountCents,
+            0,
+          ),
+          totalBookings: bookings.length,
+        },
+        events,
+        recentBookings: bookings.slice(0, 10),
+      },
+    };
+  });
 
   router.get('/api/events/:id', async ({ request, params }) => ({
     status: 200,
@@ -125,7 +149,7 @@ export function registerApiRoutes(router, {
     ),
   }));
 
-  // --- Bookings: attendees only, and only their own ---
+  // --- Bookings ---
   router.post('/api/bookings', async ({ request, body }) => ({
     status: 201,
     body: await bookingService.book(
@@ -151,11 +175,7 @@ export function registerApiRoutes(router, {
     ),
   }));
 
-  router.post('/api/bookings/:reference/pay', async ({
-    request,
-    params,
-    body,
-  }) => ({
+  router.post('/api/bookings/:reference/pay', async ({ request, params, body }) => ({
     status: 200,
     body: await bookingService.pay(
       requireRole(request, 'attendee').id,

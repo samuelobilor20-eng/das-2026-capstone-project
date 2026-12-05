@@ -1,10 +1,5 @@
-// Booking rules for the API: book, pay (mock), cancel.
-//
-// Overselling (Build 5): in Build 4 we read the tier, checked for room, and then
-// saved `sold + quantity`. With an `await` between the read and the save, fifty
-// requests could all read "1 seat left" and all succeed. Now the repository
-// checks and takes the seats in one atomic step (`reserveSeats`), and the
-// number of rows it changed tells us whether we won the seat.
+
+// Booking rules for the API: book, pay (mock), cancel and organizer sales.
 
 import { assertTransition } from '../domain/bookingStateMachine.js';
 import { DomainError } from '../domain/errors.js';
@@ -52,10 +47,7 @@ export function createBookingService({ repository, paymentGateway, now = () => n
         throw new DomainError('INVALID_STATE', 'This event is not open for booking');
       }
 
-      // One atomic step decides who gets the seats. No check before it: a check
-      // here would read a number that may already be out of date.
       if (!(await repository.reserveSeats(tierId, quantity))) {
-        // Read again only to say how many seats are left in the message.
         throw soldOutError((await repository.findTier(tierId)) ?? tier);
       }
 
@@ -70,17 +62,15 @@ export function createBookingService({ repository, paymentGateway, now = () => n
         status: 'pending',
         createdAt: now().toISOString(),
       };
+
       try {
         return toPublicBooking(await repository.insertBooking(booking));
       } catch (error) {
-        // The seats are ours but the booking was not saved: give them back.
         await repository.releaseSeats(tierId, quantity);
         throw error;
       }
     },
 
-    // The caller's own bookings, newest first, each with enough about the event
-    // and tier to show a ticket without another request.
     async listMine(actorId) {
       const bookings = await repository.listBookingsForUser(requireActor(actorId));
       return Promise.all(
@@ -91,8 +81,38 @@ export function createBookingService({ repository, paymentGateway, now = () => n
           ]);
           return {
             ...toPublicBooking(booking),
-            event: event && { title: event.title, city: event.city, venue: event.venue, startsAt: event.startsAt },
+            event: event && {
+              title: event.title,
+              city: event.city,
+              venue: event.venue,
+              startsAt: event.startsAt,
+            },
             tierName: tier?.name,
+          };
+        }),
+      );
+    },
+
+    // Bookings for events owned by this organizer only.
+    async listForOrganizer(actorId) {
+      const bookings = await repository.listBookingsForOrganizer(requireActor(actorId));
+      return Promise.all(
+        bookings.map(async (booking) => {
+          const [event, tier] = await Promise.all([
+            repository.findEvent(booking.eventId),
+            repository.findTier(booking.tierId),
+          ]);
+
+          return {
+            reference: booking.reference,
+            eventId: booking.eventId,
+            eventTitle: event?.title,
+            tierName: tier?.name,
+            quantity: booking.quantity,
+            amountCents: booking.amountCents,
+            status: booking.status,
+            createdAt: booking.createdAt,
+            paidAt: booking.paidAt,
           };
         }),
       );
@@ -103,37 +123,44 @@ export function createBookingService({ repository, paymentGateway, now = () => n
     },
 
     async pay(actorId, reference, input) {
-      const booking = await getOwnBooking(requireActor(actorId), reference);
-      // Paying a paid or cancelled booking is refused before any money moves.
+      const booking = await getOwnBooking(actorId, reference);
       assertTransition(booking.status, 'paid');
       const paymentToken = requireText(input?.paymentToken, 'paymentToken');
 
-      // The booking reference is the idempotency key: even if two pay requests
-      // race past the check above, the gateway charges only once.
       const charge = await paymentGateway.charge({
         amountCents: booking.amountCents,
         paymentToken,
         idempotencyKey: booking.reference,
       });
+
       if (charge.status !== 'succeeded') {
-        // The booking stays pending, so the attendee can try again.
         throw new DomainError('PAYMENT_DECLINED', 'The card was declined. Try another card.');
       }
 
-      const paid = { ...booking, status: 'paid', chargeId: charge.chargeId, paidAt: now().toISOString() };
+      const paid = {
+        ...booking,
+        status: 'paid',
+        chargeId: charge.chargeId,
+        paidAt: now().toISOString(),
+      };
       return toPublicBooking(await repository.updateBooking(paid));
     },
 
     async cancel(actorId, reference) {
-      const booking = await getOwnBooking(requireActor(actorId), reference);
+      const booking = await getOwnBooking(actorId, reference);
       assertTransition(booking.status, 'cancelled');
+
       if (booking.status !== 'pending') {
-        // Cancelling a paid booking means a refund. That arrives in Build 8.
         throw new DomainError('INVALID_STATE', 'Only unpaid bookings can be cancelled for now');
       }
 
       await repository.releaseSeats(booking.tierId, booking.quantity);
-      const cancelled = { ...booking, status: 'cancelled', cancelledAt: now().toISOString() };
+
+      const cancelled = {
+        ...booking,
+        status: 'cancelled',
+        cancelledAt: now().toISOString(),
+      };
       return toPublicBooking(await repository.updateBooking(cancelled));
     },
   };

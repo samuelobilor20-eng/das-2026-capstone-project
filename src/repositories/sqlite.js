@@ -1,14 +1,9 @@
+
 // Build 5: the same repository as memory.js, stored in SQLite.
-// It only reads and writes. Every rule lives in the services (and the
-// constraints in src/db/schema.sql).
-//
-// Every query uses ? placeholders, so a value can never be read as SQL.
-// The statements are prepared once, when the repository is created.
+// It only reads and writes. Every rule lives in the services.
 
 import { openDatabase } from '../db/connection.js';
 
-// Rows use snake_case columns; the rest of the app uses camelCase objects.
-// Empty optional columns (NULL) are left out, the same as in memory.js.
 function withoutNulls(record) {
   return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== null));
 }
@@ -79,7 +74,9 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
        WHERE id = ?`,
     ),
     listEvents: db.prepare('SELECT * FROM events ORDER BY rowid'),
-    listEventsByOrganizer: db.prepare('SELECT * FROM events WHERE organizer_id = ? ORDER BY rowid'),
+    listEventsByOrganizer: db.prepare(
+      'SELECT * FROM events WHERE organizer_id = ? ORDER BY rowid',
+    ),
 
     insertTier: db.prepare(
       `INSERT INTO ticket_tiers (id, event_id, name, price_cents, capacity, sold)
@@ -89,16 +86,16 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     updateTier: db.prepare(
       'UPDATE ticket_tiers SET name = ?, price_cents = ?, capacity = ?, sold = ? WHERE id = ?',
     ),
-    listTiersForEvent: db.prepare('SELECT * FROM ticket_tiers WHERE event_id = ? ORDER BY rowid'),
+    listTiersForEvent: db.prepare(
+      'SELECT * FROM ticket_tiers WHERE event_id = ? ORDER BY rowid',
+    ),
 
-    // THE OVERSELLING FIX. Checking for room and taking the seats happen in one
-    // statement, so SQLite does both or neither. If two requests race for the
-    // last seat, the second one finds `sold + ? <= capacity` is false and
-    // changes no row.
     reserveSeats: db.prepare(
       'UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity',
     ),
-    releaseSeats: db.prepare('UPDATE ticket_tiers SET sold = sold - ? WHERE id = ? AND sold >= ?'),
+    releaseSeats: db.prepare(
+      'UPDATE ticket_tiers SET sold = sold - ? WHERE id = ? AND sold >= ?',
+    ),
 
     insertBooking: db.prepare(
       `INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, amount_cents,
@@ -106,7 +103,16 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     findBookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'),
-    listBookingsForUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY created_at DESC, rowid DESC'),
+    listBookingsForUser: db.prepare(
+      'SELECT * FROM bookings WHERE user_id = ? ORDER BY created_at DESC, rowid DESC',
+    ),
+    listBookingsForOrganizer: db.prepare(
+      `SELECT bookings.*
+       FROM bookings
+       INNER JOIN events ON events.id = bookings.event_id
+       WHERE events.organizer_id = ?
+       ORDER BY bookings.created_at DESC, bookings.rowid DESC`,
+    ),
     updateBooking: db.prepare(
       `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?
        WHERE reference = ?`,
@@ -146,7 +152,14 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
       return findEvent(id);
     },
     async updateEvent(event) {
-      sql.updateEvent.run(event.title, event.city, event.venue, event.startsAt, event.status, event.id);
+      sql.updateEvent.run(
+        event.title,
+        event.city,
+        event.venue,
+        event.startsAt,
+        event.status,
+        event.id,
+      );
       return findEvent(event.id);
     },
     async listEvents() {
@@ -171,11 +184,9 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
       return sql.listTiersForEvent.all(eventId).map(toTier);
     },
 
-    // true if the seats were taken, false if there was not enough room.
     async reserveSeats(tierId, quantity) {
       return sql.reserveSeats.run(quantity, tierId, quantity).changes === 1;
     },
-    // true if the seats were given back.
     async releaseSeats(tierId, quantity) {
       return sql.releaseSeats.run(quantity, tierId, quantity).changes === 1;
     },
@@ -203,6 +214,9 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     },
     async listBookingsForUser(userId) {
       return sql.listBookingsForUser.all(userId).map(toBooking);
+    },
+    async listBookingsForOrganizer(organizerId) {
+      return sql.listBookingsForOrganizer.all(organizerId).map(toBooking);
     },
     async updateBooking(booking) {
       sql.updateBooking.run(
