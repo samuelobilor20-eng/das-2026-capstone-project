@@ -1,8 +1,4 @@
 
-// Build 4: a repository that keeps everything in memory.
-// It only reads and writes. Every rule lives in the services.
-// Build 5 adds src/repositories/sqlite.js with the same async methods.
-
 const copy = (record) => (record === undefined ? undefined : structuredClone(record));
 
 export function createMemoryRepository() {
@@ -10,6 +6,7 @@ export function createMemoryRepository() {
   const events = new Map();
   const tiers = new Map();
   const bookings = new Map();
+  const waitlist = new Map();
 
   return {
     async insertUser(user) {
@@ -98,6 +95,86 @@ export function createMemoryRepository() {
     async updateBooking(booking) {
       bookings.set(booking.reference, copy(booking));
       return copy(booking);
+    },
+
+    // Waitlist methods
+    async insertWaitlistEntry(entry) {
+      const duplicate = [...waitlist.values()].some(
+        (existing) =>
+          existing.tierId === entry.tierId &&
+          existing.userId === entry.userId &&
+          ['queued', 'offered'].includes(existing.status),
+      );
+
+      if (duplicate) {
+        throw new Error('User already has an active waitlist entry for this ticket tier');
+      }
+
+      waitlist.set(entry.id, copy(entry));
+      return copy(entry);
+    },
+
+    async findWaitlistEntry(id) {
+      return copy(waitlist.get(id));
+    },
+
+    async findActiveWaitlistEntry(tierId, userId) {
+      return copy(
+        [...waitlist.values()].find(
+          (entry) =>
+            entry.tierId === tierId &&
+            entry.userId === userId &&
+            ['queued', 'offered'].includes(entry.status),
+        ),
+      );
+    },
+
+    async listWaitlistForTier(tierId) {
+      return [...waitlist.values()]
+        .filter(
+          (entry) =>
+            entry.tierId === tierId &&
+            ['queued', 'offered'].includes(entry.status),
+        )
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map(copy);
+    },
+
+    async listWaitlistForUser(userId) {
+      return [...waitlist.values()]
+        .filter((entry) => entry.userId === userId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(copy);
+    },
+
+    async findNextQueuedWaitlistEntry(tierId) {
+      const next = [...waitlist.values()]
+        .filter((entry) => entry.tierId === tierId && entry.status === 'queued')
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+
+      return copy(next);
+    },
+
+    async updateWaitlistEntry(entry) {
+      waitlist.set(entry.id, copy(entry));
+      return copy(entry);
+    },
+
+    async expireWaitlistOffers(now) {
+      let expired = 0;
+
+      for (const entry of waitlist.values()) {
+        if (
+          entry.status === 'offered' &&
+          entry.expiresAt &&
+          entry.expiresAt <= now
+        ) {
+          entry.status = 'expired';
+          expired += 1;
+        }
+      }
+
+      return expired;
     },
 
     close() {},

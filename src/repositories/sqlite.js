@@ -1,7 +1,4 @@
 
-// Build 5: the same repository as memory.js, stored in SQLite.
-// It only reads and writes. Every rule lives in the services.
-
 import { openDatabase } from '../db/connection.js';
 
 function withoutNulls(record) {
@@ -53,6 +50,20 @@ const toBooking = (row) =>
     createdAt: row.created_at,
     paidAt: row.paid_at,
     cancelledAt: row.cancelled_at,
+  });
+
+const toWaitlistEntry = (row) =>
+  row &&
+  withoutNulls({
+    id: row.id,
+    eventId: row.event_id,
+    tierId: row.tier_id,
+    userId: row.user_id,
+    quantity: row.quantity,
+    status: row.status,
+    createdAt: row.created_at,
+    offeredAt: row.offered_at,
+    expiresAt: row.expires_at,
   });
 
 export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
@@ -116,6 +127,44 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     updateBooking: db.prepare(
       `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?
        WHERE reference = ?`,
+    ),
+
+    insertWaitlistEntry: db.prepare(
+      `INSERT INTO waitlist
+       (id, event_id, tier_id, user_id, quantity, status, created_at, offered_at, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    findWaitlistEntry: db.prepare('SELECT * FROM waitlist WHERE id = ?'),
+    findActiveWaitlistEntry: db.prepare(
+      `SELECT * FROM waitlist
+       WHERE tier_id = ? AND user_id = ? AND status IN ('queued', 'offered')
+       LIMIT 1`,
+    ),
+    listWaitlistForTier: db.prepare(
+      `SELECT * FROM waitlist
+       WHERE tier_id = ? AND status IN ('queued', 'offered')
+       ORDER BY created_at ASC, rowid ASC`,
+    ),
+    listWaitlistForUser: db.prepare(
+      `SELECT * FROM waitlist
+       WHERE user_id = ?
+       ORDER BY created_at DESC, rowid DESC`,
+    ),
+    findNextQueuedWaitlistEntry: db.prepare(
+      `SELECT * FROM waitlist
+       WHERE tier_id = ? AND status = 'queued'
+       ORDER BY created_at ASC, rowid ASC
+       LIMIT 1`,
+    ),
+    updateWaitlistEntry: db.prepare(
+      `UPDATE waitlist
+       SET status = ?, offered_at = ?, expires_at = ?
+       WHERE id = ?`,
+    ),
+    expireWaitlistOffers: db.prepare(
+      `UPDATE waitlist
+       SET status = 'expired'
+       WHERE status = 'offered' AND expires_at <= ?`,
     ),
   };
 
@@ -227,6 +276,49 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         booking.reference,
       );
       return findBooking(booking.reference);
+    },
+
+    async insertWaitlistEntry(entry) {
+      sql.ensureUser.run(entry.userId);
+      sql.insertWaitlistEntry.run(
+        entry.id,
+        entry.eventId,
+        entry.tierId,
+        entry.userId,
+        entry.quantity,
+        entry.status,
+        entry.createdAt,
+        entry.offeredAt ?? null,
+        entry.expiresAt ?? null,
+      );
+      return toWaitlistEntry(sql.findWaitlistEntry.get(entry.id));
+    },
+    async findWaitlistEntry(id) {
+      return toWaitlistEntry(sql.findWaitlistEntry.get(id));
+    },
+    async findActiveWaitlistEntry(tierId, userId) {
+      return toWaitlistEntry(sql.findActiveWaitlistEntry.get(tierId, userId));
+    },
+    async listWaitlistForTier(tierId) {
+      return sql.listWaitlistForTier.all(tierId).map(toWaitlistEntry);
+    },
+    async listWaitlistForUser(userId) {
+      return sql.listWaitlistForUser.all(userId).map(toWaitlistEntry);
+    },
+    async findNextQueuedWaitlistEntry(tierId) {
+      return toWaitlistEntry(sql.findNextQueuedWaitlistEntry.get(tierId));
+    },
+    async updateWaitlistEntry(entry) {
+      sql.updateWaitlistEntry.run(
+        entry.status,
+        entry.offeredAt ?? null,
+        entry.expiresAt ?? null,
+        entry.id,
+      );
+      return toWaitlistEntry(sql.findWaitlistEntry.get(entry.id));
+    },
+    async expireWaitlistOffers(now) {
+      return sql.expireWaitlistOffers.run(now).changes;
     },
 
     close() {

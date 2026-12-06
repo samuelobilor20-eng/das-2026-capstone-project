@@ -1,6 +1,4 @@
 
- // API routes. Each handler translates HTTP into a service call.
-
 import { createGuards } from './guards.js';
 import { openApiDocument } from './openapi.js';
 
@@ -22,6 +20,7 @@ function searchCriteria(query) {
 export function registerApiRoutes(router, {
   eventService,
   bookingService,
+  waitlistService,
   authService,
   authSecret,
   now,
@@ -36,7 +35,7 @@ export function registerApiRoutes(router, {
     body: openApiDocument,
   }));
 
-  // --- Accounts ---
+  // Accounts
   router.post('/api/auth/signup', async ({ body }) => ({
     status: 201,
     body: await authService.signup(body),
@@ -55,11 +54,20 @@ export function registerApiRoutes(router, {
     };
   });
 
-  // --- Events ---
+  // Events
   router.post('/api/events', async ({ request, body }) => ({
     status: 201,
     body: await eventService.createEvent(
       requireRole(request, 'organizer').id,
+      body,
+    ),
+  }));
+
+  router.post('/api/events/:id/edit', async ({ request, params, body }) => ({
+    status: 200,
+    body: await eventService.editEvent(
+      requireRole(request, 'organizer').id,
+      params.id,
       body,
     ),
   }));
@@ -85,7 +93,7 @@ export function registerApiRoutes(router, {
     },
   }));
 
-  // Organizer dashboard: only this organizer's events and bookings.
+  // Organizer dashboard
   router.get('/api/organizer/dashboard', async ({ request }) => {
     const organizerId = requireRole(request, 'organizer').id;
 
@@ -94,7 +102,9 @@ export function registerApiRoutes(router, {
       bookingService.listForOrganizer(organizerId),
     ]);
 
-    const paidBookings = bookings.filter((booking) => booking.status === 'paid');
+    const paidBookings = bookings.filter(
+      (booking) => booking.status === 'paid',
+    );
 
     return {
       status: 200,
@@ -149,7 +159,7 @@ export function registerApiRoutes(router, {
     ),
   }));
 
-  // --- Bookings ---
+  // Bookings
   router.post('/api/bookings', async ({ request, body }) => ({
     status: 201,
     body: await bookingService.book(
@@ -189,6 +199,32 @@ export function registerApiRoutes(router, {
     body: await bookingService.cancel(
       requireRole(request, 'attendee').id,
       params.reference,
+    ),
+  }));
+
+  // Attendee waitlist
+  router.post('/api/waitlist', async ({ request, body }) => ({
+    status: 201,
+    body: await waitlistService.join(
+      requireRole(request, 'attendee').id,
+      body,
+    ),
+  }));
+
+  router.get('/api/waitlist', async ({ request }) => ({
+    status: 200,
+    body: {
+      entries: await waitlistService.listMine(
+        requireRole(request, 'attendee').id,
+      ),
+    },
+  }));
+
+  router.post('/api/waitlist/:id/accept', async ({ request, params }) => ({
+    status: 200,
+    body: await waitlistService.accept(
+      requireRole(request, 'attendee').id,
+      params.id,
     ),
   }));
 
