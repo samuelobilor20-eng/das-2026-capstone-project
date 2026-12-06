@@ -24,43 +24,49 @@ function bookingCard(booking) {
         ? formatDate(event.startsAt)
         : 'Date unavailable',
     }),
-    el('p', {
-      text: `Ticket type: ${booking.tierName ?? 'N/A'}`,
-    }),
-    el('p', {
-      text: `Quantity: ${booking.quantity}`,
-    }),
+    el('p', { text: `Ticket type: ${booking.tierName ?? 'N/A'}` }),
+    el('p', { text: `Quantity: ${booking.quantity}` }),
     el('p', {
       class: 'price',
       text: `Amount: ${formatMoney(booking.amountCents)}`,
     }),
-    el('p', {
-      text: `Reference: ${booking.reference}`,
-    }),
-    el('p', {
-      text: `Status: ${booking.status}`,
-    }),
+    el('p', { text: `Reference: ${booking.reference}` }),
+    el('p', { text: `Status: ${booking.status}` }),
   ];
 
-  if (booking.status === 'pending') {
-    const cancelButton = el('button', {
+  if (booking.status === 'pending' || booking.status === 'paid') {
+    const isPaid = booking.status === 'paid';
+
+    const actionButton = el('button', {
       type: 'button',
-      text: 'Cancel booking',
+      text: isPaid ? 'Request Refund' : 'Cancel Booking',
     });
 
-    cancelButton.addEventListener('click', async () => {
-      cancelButton.disabled = true;
+    actionButton.addEventListener('click', async () => {
+      const confirmed = window.confirm(
+        isPaid
+          ? 'Are you sure you want to request a refund for this booking?'
+          : 'Are you sure you want to cancel this booking?'
+      );
+
+      if (!confirmed) return;
+
+      actionButton.disabled = true;
 
       try {
         await api.cancelBooking(booking.reference);
+        status.textContent = isPaid
+          ? 'Refund processed successfully.'
+          : 'Booking cancelled successfully.';
+
         await loadBookings();
       } catch (error) {
-        status.textContent = `Could not cancel booking: ${error.message}`;
-        cancelButton.disabled = false;
+        status.textContent = `Action failed: ${error.message}`;
+        actionButton.disabled = false;
       }
     });
 
-    children.push(cancelButton);
+    children.push(actionButton);
   }
 
   return el('li', { class: 'card' }, children);
